@@ -1,0 +1,1980 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>实物盘点工具</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>">
+<style>
+:root {
+  --blue: #1a73e8;
+  --blue-bg: #e8f0fe;
+  --green: #1e8e3e;
+  --green-bg: #e6f4ea;
+  --red: #d93025;
+  --red-bg: #fce8e6;
+  --orange: #e37400;
+  --orange-bg: #fef7e0;
+  --bg: #f2f4f7;
+  --card: #ffffff;
+  --text: #202124;
+  --sub: #5f6368;
+  --border: #e0e3e7;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  padding-bottom: calc(74px + env(safe-area-inset-bottom));
+  -webkit-font-smoothing: antialiased;
+}
+.page { display: none; max-width: 600px; margin: 0 auto; padding: 10px 12px 20px; }
+.page.active { display: block; }
+
+/* 底部导航 */
+.tabbar {
+  position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+  width: 100%; max-width: 600px; background: rgba(255,255,255,0.96);
+  backdrop-filter: blur(10px);
+  display: flex; border-top: 1px solid var(--border); z-index: 900;
+  padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
+  box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+}
+.tab { flex: 1; text-align: center; cursor: pointer; color: #80868b; position: relative; user-select: none; }
+.tab.active { color: var(--blue); font-weight: 600; }
+.tab .icon { font-size: 20px; display: block; line-height: 1.2; }
+.tab .label { font-size: 11px; margin-top: 2px; }
+.tab .badge {
+  position: absolute; top: -2px; right: 20%;
+  background: var(--red); color: #fff; font-size: 10px; font-weight: 700;
+  padding: 1px 5px; border-radius: 10px; min-width: 16px; display: none;
+}
+
+/* 顶部搜索 & 筛选 */
+.sticky-top { position: sticky; top: 0; background: var(--bg); padding: 6px 0 4px; z-index: 100; }
+.search-input {
+  width: 100%; padding: 11px 16px; border: 1px solid var(--border);
+  border-radius: 22px; font-size: 15px; outline: none; background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+.search-input:focus { border-color: var(--blue); }
+.chip-bar { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0 2px; scrollbar-width: none; }
+.chip-bar::-webkit-scrollbar { display: none; }
+.chip {
+  padding: 6px 12px; border-radius: 16px; background: #fff; border: 1px solid var(--border);
+  font-size: 13px; white-space: nowrap; cursor: pointer; flex-shrink: 0; color: var(--sub);
+}
+.chip.active { background: var(--blue); color: #fff; border-color: var(--blue); font-weight: 600; }
+.chip.warn { color: var(--red); border-color: #f6aea9; background: var(--red-bg); }
+.chip.warn.active { background: var(--red); color: #fff; border-color: var(--red); }
+
+.shelf-grid { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; }
+.shelf-btn {
+  padding: 6px 12px; border-radius: 8px; background: #fff; border: 1px solid var(--border);
+  font-size: 12px; cursor: pointer; color: var(--sub);
+}
+.shelf-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); font-weight: 600; }
+
+/* 统计条 */
+.stats-bar {
+  background: #fff; border-radius: 12px; padding: 10px 8px; margin: 8px 0 10px;
+  display: flex; justify-content: space-around; text-align: center;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+}
+.stat-num { font-size: 17px; font-weight: 800; color: var(--blue); }
+.stat-label { font-size: 11px; color: var(--sub); margin-top: 2px; }
+
+/* 库位分组卡片 */
+.loc-group {
+  background: #fff; border-radius: 12px; margin-bottom: 10px; overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+.loc-header {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 10px 12px; background: #f8f9fb; border-bottom: 1px solid #eef0f3;
+}
+.loc-title { font-size: 14px; font-weight: 700; color: var(--blue); cursor: pointer; flex: 1; }
+.loc-add-btn {
+  padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--blue);
+  background: var(--blue-bg); border: none; border-radius: 6px; cursor: pointer;
+}
+
+/* 物料卡片 */
+.item-card { padding: 12px; border-bottom: 1px solid #f1f3f4; position: relative; }
+.item-card:last-child { border-bottom: none; }
+.item-card.overdue { background: #fff8f7; border-left: 3px solid var(--red); }
+.item-card.counted-today { background: #f7fcf8; }
+.item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.item-model { font-size: 15px; font-weight: 700; word-break: break-all; line-height: 1.3; }
+.item-qty-wrap { text-align: right; flex-shrink: 0; }
+.item-qty { font-size: 19px; font-weight: 800; color: var(--blue); line-height: 1.1; }
+.item-qty .unit { font-size: 12px; font-weight: 500; color: var(--sub); }
+.item-formula { font-size: 11px; color: var(--orange); margin-top: 2px; font-weight: 600; }
+
+.tag-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; align-items: center; }
+.tag { font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: 500; }
+.t-name { background: #f1f3f4; color: #444; }
+.t-cat { background: var(--blue-bg); color: var(--blue); }
+.t-ok { background: var(--green-bg); color: var(--green); }
+.t-red { background: var(--red-bg); color: var(--red); font-weight: 700; }
+.t-warn { background: var(--orange-bg); color: var(--orange); font-weight: 600; }
+.t-gray { background: #f1f3f4; color: #80868b; }
+
+/* 账实差额横条 */
+.diff-strip {
+  margin-top: 8px; padding: 6px 10px; border-radius: 8px; font-size: 12px;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.diff-strip.short { background: var(--red-bg); color: var(--red); font-weight: 600; }
+.diff-strip.more { background: var(--green-bg); color: var(--green); font-weight: 600; }
+.diff-strip.match { background: #f4f6f8; color: var(--sub); }
+.diff-strip.nosys { background: var(--orange-bg); color: var(--orange); }
+
+.item-notes { font-size: 12px; color: var(--sub); margin-top: 5px; }
+.btn-row { display: flex; gap: 6px; margin-top: 9px; }
+.btn {
+  padding: 7px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+  border: 1px solid var(--border); background: #fff; color: var(--text); cursor: pointer;
+}
+.btn-calc { flex: 1.4; background: var(--blue); color: #fff; border-color: var(--blue); }
+.btn-same { flex: 1; background: var(--green-bg); color: var(--green); border-color: #b7dfc1; }
+.btn-ghost { padding: 7px 9px; color: var(--sub); }
+.btn-danger { color: var(--red); border-color: #f6aea9; }
+
+/* 悬浮新增按钮 */
+.fab {
+  position: fixed; right: 16px; bottom: calc(82px + env(safe-area-inset-bottom));
+  padding: 12px 18px; border-radius: 26px; background: var(--blue); color: #fff;
+  font-size: 14px; font-weight: 700; border: none; cursor: pointer;
+  box-shadow: 0 4px 14px rgba(26,115,232,0.4); z-index: 800;
+}
+@media (min-width: 620px) { .fab { right: calc(50% - 284px); } }
+
+/* 子标签切换 */
+.subtabs { display: flex; gap: 6px; margin: 4px 0 8px; }
+.subtab {
+  flex: 1; padding: 9px; text-align: center; border-radius: 10px;
+  background: #fff; border: 1px solid var(--border); font-size: 13px; font-weight: 600;
+  color: var(--sub); cursor: pointer;
+}
+.subtab.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+
+/* 查货卡片 */
+.erp-card {
+  background: #fff; border-radius: 12px; padding: 12px; margin-bottom: 8px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.05); border-left: 3px solid var(--blue);
+}
+.erp-card.zero { border-left-color: #ccc; opacity: 0.78; }
+
+/* 对账行 */
+.audit-card {
+  background: #fff; border-radius: 10px; padding: 12px; margin-bottom: 8px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+}
+.audit-card.reconciled { opacity: 0.52; background: #f8f9fa; }
+.audit-grid {
+  display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 6px;
+  margin-top: 8px; padding-top: 8px; border-top: 1px dashed #eee; font-size: 12px;
+}
+
+/* 通用板块 */
+.panel { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+.panel h3 { font-size: 15px; color: var(--blue); margin-bottom: 8px; }
+.panel p { font-size: 12px; color: var(--sub); line-height: 1.6; margin-bottom: 10px; }
+.form-row { margin-bottom: 10px; position: relative; }
+.form-row label { display: block; font-size: 12px; color: var(--sub); margin-bottom: 4px; font-weight: 600; }
+.form-input {
+  width: 100%; padding: 10px 12px; border: 1px solid var(--border);
+  border-radius: 8px; font-size: 15px; outline: none; background: #fff;
+}
+.form-input:focus { border-color: var(--blue); }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.form-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.btn-full {
+  width: 100%; padding: 13px; border-radius: 10px; border: none;
+  background: var(--blue); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.btn-inline {
+  padding: 9px 14px; border-radius: 8px; border: none; color: #fff;
+  font-size: 13px; font-weight: 600; cursor: pointer; margin: 0 6px 6px 0;
+}
+
+/* 下拉联想 */
+.suggest-box {
+  margin-top: 4px; border: 1px solid var(--border); border-radius: 8px;
+  max-height: 220px; overflow-y: auto; background: #fff; display: none;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+.suggest-box.show { display: block; }
+.suggest-item { padding: 9px 12px; border-bottom: 1px solid #f1f3f4; cursor: pointer; }
+.suggest-item:active { background: var(--blue-bg); }
+
+/* 弹窗 & 底部计算器抽屉 */
+.modal-mask {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45);
+  z-index: 2000; align-items: flex-end; justify-content: center;
+}
+.modal-mask.show { display: flex; }
+.modal-mask.center { align-items: center; }
+.sheet {
+  width: 100%; max-width: 560px; background: #fff;
+  border-radius: 18px 18px 0 0; padding: 14px 14px calc(16px + env(safe-area-inset-bottom));
+  max-height: 92vh; overflow-y: auto;
+}
+.modal-mask.center .sheet { border-radius: 16px; width: 92%; max-height: 86vh; padding-bottom: 18px; }
+.sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.sheet-close { background: none; border: none; font-size: 24px; color: #999; cursor: pointer; padding: 0 6px; }
+
+/* 计算器样式 */
+.spec-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+.spec-pill {
+  padding: 5px 10px; border-radius: 14px; border: 1px solid var(--border);
+  background: #f8f9fa; font-size: 12px; cursor: pointer; color: var(--sub); font-weight: 600;
+}
+.spec-pill.active { background: var(--blue-bg); color: var(--blue); border-color: var(--blue); }
+.calc-screen {
+  background: #f8fafd; border: 1.5px solid #d2e3fc; border-radius: 12px;
+  padding: 10px 12px; margin-bottom: 8px;
+}
+.calc-expr {
+  width: 100%; border: none; background: transparent; font-size: 17px;
+  font-weight: 600; color: var(--text); outline: none; font-family: ui-monospace, SFMono-Regular, monospace;
+}
+.calc-result-row { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; }
+.calc-total { font-size: 26px; font-weight: 800; color: var(--blue); }
+.calc-diff-live { font-size: 13px; font-weight: 700; padding: 3px 8px; border-radius: 6px; }
+
+.calc-unit-row { display: grid; grid-template-columns: 1.3fr 1.3fr 0.8fr 0.8fr; gap: 6px; margin-bottom: 6px; }
+.calc-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+.ckey {
+  padding: 13px 4px; border-radius: 10px; border: 1px solid #e4e7ec;
+  background: #fff; font-size: 18px; font-weight: 700; color: var(--text);
+  cursor: pointer; user-select: none; box-shadow: 0 1px 0 #d8dce2;
+}
+.ckey:active { background: #e8f0fe; transform: scale(0.97); }
+.ckey.unit-k { background: var(--blue-bg); color: var(--blue); border-color: #c5dcfb; font-size: 13px; padding: 10px 4px; }
+.ckey.op-k { background: #f1f3f4; color: var(--blue); font-size: 18px; }
+.ckey.del-k { background: var(--red-bg); color: var(--red); border-color: #f6aea9; font-size: 15px; }
+.ckey.fn-k { background: #f8f9fa; color: var(--sub); font-size: 12px; padding: 10px 2px; }
+
+.empty { text-align: center; padding: 36px 16px; color: #9aa0a6; font-size: 14px; line-height: 1.7; }
+.toast {
+  position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+  background: #202124; color: #fff; padding: 9px 18px; border-radius: 20px;
+  font-size: 13px; z-index: 9999; box-shadow: 0 4px 12px rgba(0,0,0,0.22); max-width: 90%; text-align: center;
+}
+.file-hidden { display: none; }
+</style>
+</head>
+<body>
+
+<!-- ==================== TAB 1: 盘库 ==================== -->
+<div class="page active" id="page-count">
+  <div class="sticky-top">
+    <input type="text" class="search-input" id="countSearch" placeholder="搜型号、名称、库位...">
+    <div class="chip-bar" id="areaBar"></div>
+    <div class="shelf-grid" id="shelfGrid" style="display:none"></div>
+    <div class="chip-bar" id="quickFilterBar">
+      <div class="chip active" data-qf="all">全部</div>
+      <div class="chip warn" data-qf="overdue" id="qfOverdueChip">🔴 该查了</div>
+      <div class="chip" data-qf="diff">⚖️ 有差异</div>
+      <div class="chip" data-qf="today">✅ 今日已盘</div>
+    </div>
+  </div>
+  <div class="stats-bar" id="countStats"></div>
+  <div id="countList"></div>
+</div>
+
+<!-- ==================== TAB 2: 查货 / 纸箱速查 ==================== -->
+<div class="page" id="page-search">
+  <div class="sticky-top">
+    <input type="text" class="search-input" id="sysSearch" placeholder="📏 输纸箱尺寸如 16*30*31（不限顺序 ±2）或搜型号">
+    <div class="chip-bar" id="sysStockFilter">
+      <div class="chip active" data-sf="all">全部</div>
+      <div class="chip" data-sf="stock">有库存</div>
+      <div class="chip" data-sf="zero">零库存</div>
+    </div>
+    <div class="chip-bar" id="sysCatFilter"></div>
+  </div>
+  <div style="font-size:12px;color:var(--blue);background:var(--blue-bg);padding:7px 10px;border-radius:8px;margin-bottom:8px">
+    📊 统计 <b>金昌总部辅料仓</b> · 输入任意顺序的 2~3 个尺寸数字自动模糊匹配纸箱
+  </div>
+  <div class="stats-bar" id="sysStats"></div>
+  <div id="sysList"></div>
+</div>
+
+<!-- ==================== TAB 3: 对账 & 周期提醒 ==================== -->
+<div class="page" id="page-audit">
+  <div class="subtabs">
+    <div class="subtab active" id="subAuditDiff" data-sub="diff">⚖️ 差异平账</div>
+    <div class="subtab" id="subAuditCycle" data-sub="cycle">⏰ 周期提醒</div>
+  </div>
+
+  <!-- 子页A：差异平账 -->
+  <div id="auditDiffView">
+    <div class="sticky-top">
+      <input type="text" class="search-input" id="auditSearch" placeholder="搜型号、名称...">
+      <div class="chip-bar" id="auditFilterBar">
+        <div class="chip active" data-af="diff">有差异(待平账)</div>
+        <div class="chip" data-af="all">全部已盘</div>
+        <div class="chip" data-af="match">一致</div>
+        <div class="chip" data-af="nosys">系统无</div>
+        <div class="chip warn" data-af="uncounted">❗未录入库位</div>
+      </div>
+    </div>
+    <div class="stats-bar" id="auditStats"></div>
+    <div id="auditList"></div>
+  </div>
+
+  <!-- 子页B：周期提醒 -->
+  <div id="auditCycleView" style="display:none">
+    <div style="font-size:12px;color:var(--sub);background:#fff;padding:9px 12px;border-radius:10px;margin-bottom:8px;line-height:1.5" id="cycleRuleBanner"></div>
+    <div class="stats-bar" id="cycleStats"></div>
+    <div id="cycleList"></div>
+  </div>
+</div>
+
+<!-- ==================== TAB 4: 数据中心 ==================== -->
+<div class="page" id="page-data">
+  <div class="panel">
+    <h3>⏰ 盘点提醒周期（天）</h3>
+    <p>软提醒不强制，超过设定天数会在列表自动变红提示你该查啦。</p>
+    <div class="form-grid-3" style="margin-bottom:10px">
+      <div><label style="font-size:12px;color:var(--sub)">塑粉(天)</label><input type="number" class="form-input" id="cfgPowder" min="1"></div>
+      <div><label style="font-size:12px;color:var(--sub)">胶套(天)</label><input type="number" class="form-input" id="cfgSleeve" min="1"></div>
+      <div><label style="font-size:12px;color:var(--sub)">其他/纸箱(天)</label><input type="number" class="form-input" id="cfgOther" min="1"></div>
+    </div>
+    <button class="btn-inline" style="background:var(--blue)" id="btnSaveCycle">保存周期设置</button>
+  </div>
+
+  <div class="panel">
+    <h3>🔄 更新 ERP 系统库存</h3>
+    <p>从 ERP 导出最新库存 Excel，直接全选复制粘贴进来，或另存为 CSV 上传（自动识别 UTF-8 / GBK，不乱码）。</p>
+    <div id="sysUpdateStatus" style="font-size:12px;color:var(--blue);margin-bottom:6px;font-weight:600"></div>
+    <textarea id="sysPasteArea" class="form-input" style="height:100px;font-size:12px;margin-bottom:8px" placeholder="从 Excel 全选复制后粘贴到这里...&#10;需含标题行：物料编码 物料名称 规格型号 仓库名称 仓位 库存主单位 库存量(主单位)"></textarea>
+    <div>
+      <button class="btn-inline" style="background:var(--blue)" id="btnSysPaste">粘贴更新</button>
+      <button class="btn-inline" style="background:var(--green)" id="btnSysCSV">上传CSV</button>
+      <input type="file" class="file-hidden" id="sysCSVFile" accept=".csv,.txt">
+      <button class="btn-inline" style="background:var(--red)" id="btnSysRestore">恢复初始</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>💾 导出与备份（兼容旧版 JSON）</h3>
+    <p>数据同时存入 localStorage + IndexedDB 自动防丢；建议换手机或定期点一次「导出JSON备份」。</p>
+    <div>
+      <button class="btn-inline" style="background:var(--green)" id="btnExportCSV">导出Excel(CSV)</button>
+      <button class="btn-inline" style="background:var(--blue)" id="btnExportJSON">导出JSON备份</button>
+      <button class="btn-inline" style="background:var(--orange)" id="btnImportJSON">导入JSON备份</button>
+      <input type="file" class="file-hidden" id="importFile" accept=".json">
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>📊 当前概况</h3>
+    <div id="dataOverview" style="font-size:13px;line-height:1.9"></div>
+    <div style="margin-top:10px;padding-top:10px;border-top:1px solid #eee">
+      <button class="btn-inline" style="background:var(--red)" id="btnClearRecords">清空全部盘点记录</button>
+    </div>
+  </div>
+</div>
+
+<!-- 悬浮新增按钮 -->
+<button class="fab" id="fabAdd">+ 新增</button>
+
+<!-- 底部 Tab 栏 -->
+<div class="tabbar">
+  <div class="tab active" data-page="page-count"><span class="icon">📝</span><span class="label">盘库</span></div>
+  <div class="tab" data-page="page-search"><span class="icon">🔍</span><span class="label">查货/纸箱</span></div>
+  <div class="tab" data-page="page-audit"><span class="icon">⚖️</span><span class="label">对账/提醒</span><span class="badge" id="auditBadge">0</span></div>
+  <div class="tab" data-page="page-data"><span class="icon">💾</span><span class="label">数据</span></div>
+</div>
+
+<!-- ==================== 计算器盘点抽屉 ==================== -->
+<div class="modal-mask" id="calcModal">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div>
+        <div id="calcTitle" style="font-size:16px;font-weight:800;color:var(--text)"></div>
+        <div id="calcSub" style="font-size:12px;color:var(--sub);margin-top:2px"></div>
+      </div>
+      <button class="sheet-close" id="calcClose">&times;</button>
+    </div>
+
+    <!-- 每箱规格切换 -->
+    <div class="spec-bar">
+      <span style="font-size:12px;color:var(--sub);font-weight:600">每箱:</span>
+      <button type="button" class="spec-pill" data-spec="20">20</button>
+      <button type="button" class="spec-pill" data-spec="25">25</button>
+      <button type="button" class="spec-pill" id="specSavedBtn" style="display:none"></button>
+      <input type="number" id="calcCustomSpec" inputmode="decimal" placeholder="自定" style="width:68px;padding:4px 8px;border:1px solid var(--border);border-radius:12px;font-size:12px;outline:none">
+      <span id="calcUnitText" style="font-size:12px;color:var(--sub)"></span>
+    </div>
+
+    <!-- 算式屏幕 -->
+    <div class="calc-screen">
+      <input type="text" class="calc-expr" id="calcExprInput" placeholder="点下方按键，如 20对+13">
+      <div class="calc-result-row">
+        <div>
+          <span class="calc-total" id="calcTotalNum">0</span>
+          <span id="calcTotalUnit" style="font-size:13px;color:var(--sub);margin-left:3px"></span>
+        </div>
+        <div class="calc-diff-live" id="calcDiffLive"></div>
+      </div>
+      <div id="calcOtherNote" style="font-size:11px;color:var(--sub);margin-top:3px;display:none"></div>
+    </div>
+
+    <!-- 快捷单位键 -->
+    <div class="calc-unit-row">
+      <button type="button" class="ckey unit-k" id="keyPair" data-k="对">对 (×40)</button>
+      <button type="button" class="ckey unit-k" id="keyBox" data-k="箱">箱 (×20)</button>
+      <button type="button" class="ckey op-k" data-k="*">×</button>
+      <button type="button" class="ckey del-k" data-k="C">清空</button>
+    </div>
+
+    <!-- 数字键盘 -->
+    <div class="calc-pad">
+      <button type="button" class="ckey" data-k="7">7</button>
+      <button type="button" class="ckey" data-k="8">8</button>
+      <button type="button" class="ckey" data-k="9">9</button>
+      <button type="button" class="ckey del-k" data-k="BS">⌫</button>
+
+      <button type="button" class="ckey" data-k="4">4</button>
+      <button type="button" class="ckey" data-k="5">5</button>
+      <button type="button" class="ckey" data-k="6">6</button>
+      <button type="button" class="ckey op-k" data-k="+">+</button>
+
+      <button type="button" class="ckey" data-k="1">1</button>
+      <button type="button" class="ckey" data-k="2">2</button>
+      <button type="button" class="ckey" data-k="3">3</button>
+      <button type="button" class="ckey op-k" data-k="-">−</button>
+
+      <button type="button" class="ckey" data-k="0">0</button>
+      <button type="button" class="ckey" data-k=".">.</button>
+      <button type="button" class="ckey fn-k" id="keyUsePrev">上次值</button>
+      <button type="button" class="ckey fn-k" id="keyUseSys">系统值</button>
+    </div>
+
+    <button type="button" class="btn-full" id="calcSaveBtn">✅ 保存本次盘点</button>
+  </div>
+</div>
+
+<!-- ==================== 新增 / 编辑记录弹窗 ==================== -->
+<div class="modal-mask center" id="editModal">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3 id="editModalTitle" style="font-size:16px;color:var(--blue)">+ 新增盘点记录</h3>
+      <button class="sheet-close" id="editClose">&times;</button>
+    </div>
+    <div class="form-row">
+      <label>规格型号（输尺寸如 16*30*31 自动找相似纸箱）</label>
+      <input type="text" class="form-input" id="fModel" placeholder="如：黑色-JN10ECC 或 16*30*31" autocomplete="off">
+      <div class="suggest-box" id="fModelSuggest"></div>
+    </div>
+    <div class="form-grid">
+      <div class="form-row">
+        <label>实物数量</label>
+        <div style="display:flex;gap:5px">
+          <input type="number" class="form-input" id="fQty" inputmode="decimal" step="0.1" placeholder="0" style="flex:1">
+          <button type="button" id="btnOpenCalcFromForm" style="padding:0 10px;border:1px solid var(--blue);background:var(--blue-bg);color:var(--blue);border-radius:8px;font-size:14px;cursor:pointer" title="用计算器算">🧮</button>
+        </div>
+        <div id="fFormulaPreview" style="font-size:11px;color:var(--orange);margin-top:2px;display:none"></div>
+      </div>
+      <div class="form-row">
+        <label>单位</label>
+        <input type="text" class="form-input" id="fUnit" value="千克" placeholder="千克 / 只">
+      </div>
+    </div>
+    <div class="form-grid">
+      <div class="form-row">
+        <label>库位 / 柜号</label>
+        <input type="text" class="form-input" id="fCabinet" placeholder="如：塑粉 1-1 或 喷塑2 1层" autocomplete="off">
+        <div class="suggest-box" id="fCabSuggest"></div>
+        <div id="fCabHint" style="font-size:11px;color:var(--green);margin-top:2px;display:none"></div>
+      </div>
+      <div class="form-row">
+        <label>物料名称</label>
+        <input type="text" class="form-input" id="fName" placeholder="如：塑粉 / 纸箱 / 胶套">
+      </div>
+    </div>
+    <div class="form-row">
+      <label>备注（选填）</label>
+      <input type="text" class="form-input" id="fNotes" placeholder="如：无字纸箱、角落散放等">
+    </div>
+    <button type="button" class="btn-full" id="fSaveBtn">保存记录</button>
+  </div>
+</div>
+
+<script>
+// ==================== 初始系统数据（把你原文件里的 ORIGINAL_SYSTEM_DATA 贴到这里，或者直接在「数据」页粘贴Excel更新） ====================
+const ORIGINAL_SYSTEM_DATA = [
+  {"model": "0.5*12*52.5", "names": ["连接管"], "codes": ["03.06.12.118"], "unit": "只", "total": 0.0, "allTotal": 0.0, "records": [], "allWarehouses": ["金昌老厂辅料仓"], "name": "连接管"},
+  {"model": "01412797", "names": ["胶套"], "codes": ["03.06.10.045"], "unit": "只", "total": 100.0, "allTotal": 100.0, "records": [{"code": "03.06.10.045", "name": "胶套", "model": "01412797", "warehouse": "金昌总部辅料仓", "location": "1号货架1区", "unit": "只", "qty": 100.0}], "allWarehouses": ["金昌总部辅料仓"], "name": "胶套"},
+  {"model": "1.5圈护管", "names": ["弹簧胶套"], "codes": ["03.06.10.014"], "unit": "只", "total": 6000.0, "allTotal": 6000.0, "records": [{"code": "03.06.10.014", "name": "弹簧胶套", "model": "1.5圈护管", "warehouse": "金昌总部辅料仓", "location": "1号货架1区", "unit": "只", "qty": 6000.0}], "allWarehouses": ["金昌总部辅料仓", "金昌新厂辅料仓"], "name": "弹簧胶套"},
+  {"model": "黑色-JN10ECC", "names": ["塑粉"], "codes": ["03.01.0063"], "unit": "千克", "total": 1420.0, "allTotal": 1420.0, "records": [{"code": "03.01.0063", "name": "塑粉", "model": "黑色-JN10ECC", "warehouse": "金昌总部辅料仓", "location": "1号货架1区", "unit": "千克", "qty": 1420.0}], "allWarehouses": ["金昌总部辅料仓", "金昌新厂辅料仓"], "name": "塑粉"}
+];
+
+// ==================== 常量与存储键（完全兼容旧版数据） ====================
+const LS_RECORDS = "inventory_records_v1";
+const LS_SYS_DATA = "system_data_override_v1";
+const LS_SYS_TIME = "system_data_update_time";
+const LS_PACK = "pack_sizes_v1";
+const LS_LOC_MEM = "inventory_loc_memory_v1";
+const LS_CYCLE = "inventory_cycle_cfg_v1";
+const LS_RECONCILED = "inventory_reconciled_v1";
+
+const CODE_CATEGORIES = {
+  "03.01": "塑粉", "03.02": "钢丸", "03.03": "砂轮", "03.04": "油墨涂料",
+  "03.05": "油类化品", "03.06": "弹簧附件及包装类", "03.07": "燃料类",
+  "03.08": "液化气类", "03.09": "刀具", "03.10": "石油类",
+  "03.11": "硬质合金拉伸膜", "03.12": "磁粉", "03.13": "移印类"
+};
+
+const DEFAULT_AREAS = ["塑粉区", "胶套区", "外贸区", "喷塑区"];
+
+let SYSTEM_DATA = normalizeSysArray(ORIGINAL_SYSTEM_DATA);
+let SYS_MAP = {};
+let MODEL_CAT = {};
+let records = loadJSON(LS_RECORDS, []);
+let packSizes = loadJSON(LS_PACK, {});
+let locMemory = loadJSON(LS_LOC_MEM, {});
+let cycleCfg = Object.assign({ powder: 7, sleeve: 15, other: 30 }, loadJSON(LS_CYCLE, {}));
+let reconciledMap = loadReconciledToday();
+
+// 页面筛选状态
+let state = {
+  area: "all",
+  shelf: "all",
+  qf: "all",
+  collapsed: {},
+  sysStock: "all",
+  sysCat: "all",
+  auditSub: "diff",
+  auditFilter: "diff"
+};
+
+// 初始化加载覆盖的 ERP 数据
+(function loadSysOverride() {
+  const saved = loadJSON(LS_SYS_DATA, null);
+  if (Array.isArray(saved) && saved.length > 0) {
+    SYSTEM_DATA = normalizeSysArray(saved);
+  }
+  rebuildSysIndex();
+})();
+
+function normalizeSysArray(arr) {
+  return (arr || []).map(s => {
+    const codes = Array.isArray(s.codes) ? s.codes : (s.code ? [s.code] : []);
+    const names = Array.isArray(s.names) ? s.names : (s.name ? [s.name] : []);
+    return {
+      model: String(s.model || "").trim(),
+      name: s.name || names.join(" / ") || "",
+      names: names,
+      code: s.code || codes[0] || "",
+      codes: codes,
+      unit: s.unit || "",
+      total: Number(s.total) || 0,
+      allTotal: Number(s.allTotal) || 0,
+      records: Array.isArray(s.records) ? s.records : [],
+      allWarehouses: Array.isArray(s.allWarehouses) ? s.allWarehouses : []
+    };
+  }).filter(s => s.model);
+}
+
+function rebuildSysIndex() {
+  SYS_MAP = {};
+  MODEL_CAT = {};
+  SYSTEM_DATA.forEach(s => {
+    SYS_MAP[s.model] = s;
+    const c = s.code || (s.codes && s.codes[0]) || "";
+    if (c) MODEL_CAT[s.model] = CODE_CATEGORIES[c.substring(0, 5)] || c.substring(0, 5);
+  });
+}
+
+// ==================== IndexedDB 持久兜底 ====================
+let idb = null;
+(function initIDB() {
+  if (!window.indexedDB) return;
+  const req = indexedDB.open("inventory_db", 1);
+  req.onupgradeneeded = e => {
+    const db = e.target.result;
+    if (!db.objectStoreNames.contains("records")) db.createObjectStore("records", { keyPath: "key" });
+  };
+  req.onsuccess = e => {
+    idb = e.target.result;
+    if (records.length === 0) {
+      idbGet("records").then(val => {
+        if (Array.isArray(val) && val.length > 0) {
+          records = val;
+          try { localStorage.setItem(LS_RECORDS, JSON.stringify(records)); } catch(err) {}
+          refreshAll();
+          toast("已从持久存储恢复 " + records.length + " 条记录");
+        }
+      }).catch(() => {});
+    }
+    if (!localStorage.getItem(LS_SYS_DATA)) {
+      idbGet("sys_data").then(val => {
+        if (Array.isArray(val) && val.length > 0) {
+          SYSTEM_DATA = normalizeSysArray(val);
+          rebuildSysIndex();
+          try { localStorage.setItem(LS_SYS_DATA, JSON.stringify(SYSTEM_DATA)); } catch(err) {}
+          refreshAll();
+        }
+      }).catch(() => {});
+    }
+  };
+})();
+
+function idbPut(key, value) {
+  if (!idb) return;
+  try {
+    const tx = idb.transaction("records", "readwrite");
+    tx.objectStore("records").put({ key, value });
+  } catch(e) {}
+}
+function idbGet(key) {
+  return new Promise((res, rej) => {
+    if (!idb) return rej();
+    const tx = idb.transaction("records", "readonly");
+    const r = tx.objectStore("records").get(key);
+    r.onsuccess = e => res(e.target.result ? e.target.result.value : null);
+    r.onerror = rej;
+  });
+}
+
+function loadJSON(key, fallback) {
+  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch(e) { return fallback; }
+}
+function saveRecords() {
+  try { localStorage.setItem(LS_RECORDS, JSON.stringify(records)); } catch(e) {}
+  idbPut("records", records);
+}
+function savePackSizes() { try { localStorage.setItem(LS_PACK, JSON.stringify(packSizes)); } catch(e) {} }
+function saveLocMemory() { try { localStorage.setItem(LS_LOC_MEM, JSON.stringify(locMemory)); } catch(e) {} }
+
+function loadReconciledToday() {
+  const data = loadJSON(LS_RECONCILED, {});
+  return data.date === todayStr() && data.map ? data.map : {};
+}
+function saveReconciledToday() {
+  try { localStorage.setItem(LS_RECONCILED, JSON.stringify({ date: todayStr(), map: reconciledMap })); } catch(e) {}
+}
+
+// ==================== 日期 & 周期工具 ====================
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function parseDateMs(str) {
+  if (!str) return null;
+  const m = String(str).match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if (!m) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
+}
+function daysSince(dateStr) {
+  const ms = parseDateMs(dateStr);
+  if (!ms) return 999;
+  const now = new Date();
+  const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return Math.max(0, Math.floor((todayMs - ms) / 86400000));
+}
+function getItemCycle(r) {
+  const cat = MODEL_CAT[r.model] || "";
+  const text = (cat + " " + (r.name || "") + " " + (r.cabinet || "")).toLowerCase();
+  if (cat === "塑粉" || text.includes("塑粉")) return { days: cycleCfg.powder, label: "塑粉" };
+  if (text.includes("胶套")) return { days: cycleCfg.sleeve, label: "胶套" };
+  return { days: cycleCfg.other, label: "其他" };
+}
+function getCycleStatus(r) {
+  const days = daysSince(r.date);
+  const cyc = getItemCycle(r);
+  const overdue = days >= cyc.days;
+  return { days, cycleDays: cyc.days, cycleLabel: cyc.label, overdue, overdueBy: days - cyc.days };
+}
+
+// ==================== 库位解析 & 排序 ====================
+function normalizeCabinet(cab) {
+  const c = String(cab || "").trim();
+  if (!c) return { area: "未分库位", shelf: "999", layer: "999", display: "未分库位", nonStandard: true };
+  // 匹配 “塑粉 1-1” 或 “塑粉区 1-1”
+  let m = c.match(/^(.+?)\s*(\d+)\s*[-－]\s*(\d+)$/);
+  // 匹配 “胶套2 1层” 或 “喷塑区3 2”
+  if (!m) m = c.match(/^(.+?)(\d+)\s+(\d+)\s*层?$/);
+  if (m) {
+    let area = m[1].trim();
+    if (!area.endsWith("区")) area += "区";
+    return { area, shelf: m[2], layer: m[3], display: c, nonStandard: false };
+  }
+  for (const a of DEFAULT_AREAS) {
+    if (c.startsWith(a.replace(/区$/, ""))) return { area: a, shelf: "0", layer: "0", display: c, nonStandard: true };
+  }
+  const gm = c.match(/^(.+?区)/);
+  return { area: gm ? gm[1] : "其他", shelf: "0", layer: "0", display: c, nonStandard: true };
+}
+
+function sortCabinets(a, b) {
+  const na = normalizeCabinet(a), nb = normalizeCabinet(b);
+  if (na.area !== nb.area) return na.area.localeCompare(nb.area, "zh-CN");
+  if (na.nonStandard !== nb.nonStandard) return na.nonStandard ? 1 : -1;
+  const sa = parseInt(na.shelf) || 0, sb = parseInt(nb.shelf) || 0;
+  if (sa !== sb) return sa - sb;
+  const la = parseInt(na.layer) || 0, lb = parseInt(nb.layer) || 0;
+  if (la !== lb) return la - lb;
+  return a.localeCompare(b, "zh-CN");
+}
+
+// ==================== 算式计算器引擎 ====================
+function evalFormula(expr, boxSize) {
+  let raw = String(expr || "").trim();
+  if (!raw) return { ok: true, val: 0 };
+  const bs = Number(boxSize) > 0 ? Number(boxSize) : 20;
+  let s = raw
+    .replace(/×/g, "*").replace(/÷/g, "/").replace(/−/g, "-")
+    .replace(/（/g, "(").replace(/）/g, ")").replace(/\s+/g, "");
+  // 处理 “对” 和 “箱”：20对 -> (20*2*bs)，单独的 对 -> (1*2*bs)
+  s = s.replace(/(\d+(?:\.\d+)?)对/g, "($1*2*" + bs + ")");
+  s = s.replace(/对/g, "(1*2*" + bs + ")");
+  s = s.replace(/(\d+(?:\.\d+)?)箱/g, "($1*" + bs + ")");
+  s = s.replace(/箱/g, "(1*" + bs + ")");
+  // 去掉末尾尚未输完的运算符，方便输入过程实时预览
+  s = s.replace(/[+\-*/.]+$/, "");
+  if (!s) return { ok: true, val: 0 };
+  if (!/^[0-9+\-*/().]+$/.test(s)) return { ok: false, val: NaN };
+  try {
+    const val = Function('"use strict"; return (' + s + ')')();
+    if (typeof val !== "number" || !isFinite(val)) return { ok: false, val: NaN };
+    return { ok: true, val: Math.round(val * 100) / 100 };
+  } catch(e) {
+    return { ok: false, val: NaN };
+  }
+}
+
+// ==================== 纸箱尺寸一对一精准匹配（±2 容差，不限顺序） ====================
+function extractNums(str) {
+  const m = String(str || "").match(/\d+(?:\.\d+)?/g);
+  return m ? m.map(Number).filter(n => !isNaN(n) && n > 0) : [];
+}
+
+function matchDimensions(inNums, modelNums) {
+  if (inNums.length < 2 || modelNums.length < 2) return null;
+  const pairs = [];
+  for (let i = 0; i < inNums.length; i++) {
+    for (let j = 0; j < modelNums.length; j++) {
+      const diff = Math.abs(inNums[i] - modelNums[j]);
+      if (diff <= 2) pairs.push({ i, j, diff });
+    }
+  }
+  pairs.sort((a, b) => a.diff - b.diff);
+  const usedI = new Set(), usedJ = new Set();
+  let matched = 0, totalDiff = 0;
+  for (const p of pairs) {
+    if (!usedI.has(p.i) && !usedJ.has(p.j)) {
+      usedI.add(p.i); usedJ.add(p.j);
+      matched++; totalDiff += p.diff;
+    }
+  }
+  const need = inNums.length >= 3 ? 2 : 2;
+  if (matched < need) return null;
+  const exactAll = matched === inNums.length && inNums.length === modelNums.length && totalDiff === 0;
+  const score = matched * 200 - totalDiff * 25 - Math.abs(inNums.length - modelNums.length) * 30 + (exactAll ? 500 : 0);
+  return { matched, totalDiff, exactAll, score };
+}
+
+function searchSystemModels(query, limit = 15) {
+  const raw = String(query || "").trim();
+  if (!raw) return [];
+  const term = raw.toLowerCase().replace(/×/g, "*");
+  const inNums = extractNums(raw);
+  const seen = new Set();
+  const out = [];
+
+  SYSTEM_DATA.forEach(s => {
+    const hay = (s.model + " " + s.name + " " + s.code + " " + s.codes.join(" ") + " " + s.names.join(" ")).toLowerCase().replace(/×/g, "*");
+    if (hay.includes(term)) {
+      const exact = s.model.toLowerCase() === term;
+      out.push({ item: s, type: exact ? "exact" : "text", score: exact ? 3000 : 1500 - hay.indexOf(term) });
+      seen.add(s.model);
+    }
+  });
+
+  if (inNums.length >= 2) {
+    SYSTEM_DATA.forEach(s => {
+      if (seen.has(s.model)) return;
+      const res = matchDimensions(inNums, extractNums(s.model));
+      if (res) {
+        out.push({ item: s, type: res.exactAll ? "exact" : "dim", score: res.score });
+      }
+    });
+  }
+
+  out.sort((a, b) => b.score - a.score);
+  return out.slice(0, limit);
+}
+
+// ==================== 工具函数 ====================
+function esc(t) {
+  return String(t == null ? "" : t)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function fmtNum(n) {
+  const v = Math.round((Number(n) || 0) * 100) / 100;
+  return String(v);
+}
+function toast(msg) {
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2200);
+}
+
+function getModelTotalPhys(model, excludeId = null) {
+  return records.reduce((sum, r) => (r.model === model && String(r.id) !== String(excludeId) ? sum + (Number(r.qty) || 0) : sum), 0);
+}
+
+// ==================== 渲染 TAB 1：盘库 ====================
+function renderCount() {
+  const term = document.getElementById("countSearch").value.trim().toLowerCase();
+
+  // 区域栏
+  const areaSet = new Set(DEFAULT_AREAS);
+  records.forEach(r => areaSet.add(normalizeCabinet(r.cabinet).area));
+  let areaHtml = `<div class="chip${state.area === "all" ? " active" : ""}" data-area="all">全部区域</div>`;
+  areaSet.forEach(a => {
+    const overdueCnt = records.filter(r => normalizeCabinet(r.cabinet).area === a && getCycleStatus(r).overdue).length;
+    areaHtml += `<div class="chip${state.area === a ? " active" : ""}" data-area="${esc(a)}">${esc(a)}${overdueCnt ? ` <span style="color:${state.area === a ? '#ffe082' : 'var(--red)'}">(${overdueCnt})</span>` : ""}</div>`;
+  });
+  document.getElementById("areaBar").innerHTML = areaHtml;
+
+  // 货架栏
+  const shelfGrid = document.getElementById("shelfGrid");
+  if (state.area !== "all") {
+    const shelves = new Set();
+    const nonStd = new Set();
+    records.forEach(r => {
+      const n = normalizeCabinet(r.cabinet);
+      if (n.area === state.area) {
+        if (n.nonStandard) nonStd.add(n.display);
+        else shelves.add(n.shelf);
+      }
+    });
+    const sortedShelves = Array.from(shelves).sort((a, b) => parseInt(a) - parseInt(b));
+    if (sortedShelves.length > 0 || nonStd.size > 0) {
+      let shHtml = `<div class="shelf-btn${state.shelf === "all" ? " active" : ""}" data-shelf="all">全部架</div>`;
+      sortedShelves.forEach(s => {
+        shHtml += `<div class="shelf-btn${state.shelf === s ? " active" : ""}" data-shelf="${esc(s)}">架${esc(s)}</div>`;
+      });
+      nonStd.forEach(d => {
+        shHtml += `<div class="shelf-btn${state.shelf === d ? " active" : ""}" data-shelf="${esc(d)}">${esc(d)}</div>`;
+      });
+      shelfGrid.innerHTML = shHtml;
+      shelfGrid.style.display = "flex";
+    } else {
+      shelfGrid.style.display = "none";
+    }
+  } else {
+    shelfGrid.style.display = "none";
+  }
+
+  // 更新快捷筛选里的超期数
+  const allOverdue = records.filter(r => getCycleStatus(r).overdue).length;
+  document.getElementById("qfOverdueChip").textContent = allOverdue > 0 ? `🔴 该查了 (${allOverdue})` : "🔴 该查了";
+
+  // 筛选记录
+  const filtered = records.filter(r => {
+    const n = normalizeCabinet(r.cabinet);
+    if (state.area !== "all" && n.area !== state.area) return false;
+    if (state.area !== "all" && state.shelf !== "all" && n.shelf !== state.shelf && n.display !== state.shelf) return false;
+    const cyc = getCycleStatus(r);
+    if (state.qf === "overdue" && !cyc.overdue) return false;
+    if (state.qf === "today" && cyc.days !== 0) return false;
+    if (state.qf === "diff") {
+      const sys = SYS_MAP[r.model];
+      const tot = getModelTotalPhys(r.model);
+      if (!sys || Math.abs(tot - sys.total) < 0.05) return false;
+    }
+    if (term) {
+      const hay = (r.model + " " + (r.name || "") + " " + (r.cabinet || "") + " " + (r.notes || "")).toLowerCase();
+      if (!hay.includes(term)) return false;
+    }
+    return true;
+  });
+
+  // 顶部统计
+  const todayCnt = filtered.filter(r => daysSince(r.date) === 0).length;
+  const overCnt = filtered.filter(r => getCycleStatus(r).overdue).length;
+  const locCnt = new Set(filtered.map(r => r.cabinet)).size;
+  document.getElementById("countStats").innerHTML = `
+    <div><div class="stat-num">${filtered.length}</div><div class="stat-label">物料条数</div></div>
+    <div><div class="stat-num">${locCnt}</div><div class="stat-label">库位数</div></div>
+    <div><div class="stat-num" style="color:var(--green)">${todayCnt}</div><div class="stat-label">今日已盘</div></div>
+    <div><div class="stat-num" style="color:${overCnt ? 'var(--red)' : '#999'}">${overCnt}</div><div class="stat-label">超期该查</div></div>
+  `;
+
+  const listEl = document.getElementById("countList");
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div class="empty">这里还没有盘点记录<br>点右下角 <b>+ 新增</b> 开始录第一条，或切换其他区域</div>`;
+    return;
+  }
+
+  // 按库位分组
+  const grouped = {};
+  filtered.forEach(r => {
+    const k = r.cabinet || "未分库位";
+    if (!grouped[k]) grouped[k] = [];
+    grouped[k].push(r);
+  });
+
+  let html = "";
+  Object.keys(grouped).sort(sortCabinets).forEach(cab => {
+    const items = grouped[cab];
+    const isCol = !!state.collapsed[cab];
+    const cabOverdue = items.some(r => getCycleStatus(r).overdue);
+    html += `<div class="loc-group">
+      <div class="loc-header">
+        <div class="loc-title" data-toggle-cab="${esc(cab)}">
+          ${isCol ? "▶" : "▼"} 📦 ${esc(cab)} <span style="font-size:12px;font-weight:500;color:var(--sub)">(${items.length}项)</span>
+          ${cabOverdue ? '<span class="tag t-red" style="margin-left:4px">有待查</span>' : ""}
+        </div>
+        <button class="loc-add-btn" data-add-at="${esc(cab)}">+ 添货</button>
+      </div>`;
+
+    if (!isCol) {
+      items.forEach(r => {
+        const cyc = getCycleStatus(r);
+        const sys = SYS_MAP[r.model];
+        const totalPhys = getModelTotalPhys(r.model);
+        const multiLoc = records.filter(x => x.model === r.model).length > 1;
+        const unit = r.unit || (sys ? sys.unit : "");
+        const cat = MODEL_CAT[r.model] || "";
+
+        // 周期标签
+        let cycTag = "";
+        if (cyc.days === 0) cycTag = `<span class="tag t-ok">今日已盘</span>`;
+        else if (cyc.overdue) cycTag = `<span class="tag t-red">🔴 ${cyc.overdueBy === 0 ? `满${cyc.cycleDays}天该查` : `超期${cyc.overdueBy}天`}（${cyc.days}天前）</span>`;
+        else cycTag = `<span class="tag t-gray">${cyc.days}天前</span>`;
+
+        // 账实对比横条
+        let diffHtml = "";
+        if (!sys) {
+          diffHtml = `<div class="diff-strip nosys"><span>⚠️ 系统总部仓无此型号</span><span>仅本地记录</span></div>`;
+        } else {
+          const diff = Math.round((totalPhys - sys.total) * 100) / 100;
+          const sysTxt = `系统 ${fmtNum(sys.total)} ${esc(unit)}` + (multiLoc ? ` · 实物合计 ${fmtNum(totalPhys)}` : "");
+          if (Math.abs(diff) < 0.05) {
+            diffHtml = `<div class="diff-strip match"><span>${sysTxt}</span><span>✅ 账实一致</span></div>`;
+          } else if (diff < 0) {
+            diffHtml = `<div class="diff-strip short"><span>${sysTxt}</span><span>📉 需出库 ${fmtNum(-diff)} ${esc(unit)}</span></div>`;
+          } else {
+            diffHtml = `<div class="diff-strip more"><span>${sysTxt}</span><span>📈 多出/入库 ${fmtNum(diff)} ${esc(unit)}</span></div>`;
+          }
+        }
+
+        const formulaTxt = r.formula ? `🧮 ${esc(r.formula)}` : (r.boxCount && r.packSize ? `📦 ${r.boxCount}箱×${r.packSize}` : "");
+
+        html += `<div class="item-card${cyc.overdue ? " overdue" : (cyc.days === 0 ? " counted-today" : "")}">
+          <div class="item-top">
+            <div class="item-model">${esc(r.model)}</div>
+            <div class="item-qty-wrap">
+              <div class="item-qty">${fmtNum(r.qty)}<span class="unit"> ${esc(unit)}</span></div>
+              ${formulaTxt ? `<div class="item-formula">${formulaTxt}</div>` : ""}
+            </div>
+          </div>
+          <div class="tag-row">
+            ${cycTag}
+            ${r.name ? `<span class="tag t-name">${esc(r.name)}</span>` : ""}
+            ${cat ? `<span class="tag t-cat">${esc(cat)}</span>` : ""}
+          </div>
+          ${diffHtml}
+          ${r.notes ? `<div class="item-notes">📝 ${esc(r.notes)}</div>` : ""}
+          <div class="btn-row">
+            <button class="btn btn-calc" data-act="calc" data-id="${r.id}">🧮 盘点/算账</button>
+            <button class="btn btn-same" data-act="same" data-id="${r.id}">✅ 无变动</button>
+            <button class="btn btn-ghost" data-act="edit" data-id="${r.id}">编辑</button>
+            <button class="btn btn-ghost btn-danger" data-act="del" data-id="${r.id}">删</button>
+          </div>
+        </div>`;
+      });
+    }
+    html += `</div>`;
+  });
+  listEl.innerHTML = html;
+}
+
+// ==================== 渲染 TAB 2：查货 / 纸箱速查 ====================
+function renderSearch() {
+  const rawTerm = document.getElementById("sysSearch").value.trim();
+
+  // 分类芯片
+  const catCounts = {};
+  SYSTEM_DATA.forEach(s => {
+    const c = MODEL_CAT[s.model];
+    if (c) catCounts[c] = (catCounts[c] || 0) + 1;
+  });
+  let catHtml = `<div class="chip${state.sysCat === "all" ? " active" : ""}" data-scat="all">全部分类</div>`;
+  Object.keys(catCounts).sort().forEach(c => {
+    catHtml += `<div class="chip${state.sysCat === c ? " active" : ""}" data-scat="${esc(c)}">${esc(c)} ${catCounts[c]}</div>`;
+  });
+  document.getElementById("sysCatFilter").innerHTML = catHtml;
+
+  let list = [];
+  if (rawTerm) {
+    list = searchSystemModels(rawTerm, 150);
+  } else {
+    list = SYSTEM_DATA.map(s => ({ item: s, type: "all", score: 0 }));
+  }
+
+  list = list.filter(x => {
+    const s = x.item;
+    if (state.sysStock === "stock" && s.total <= 0) return false;
+    if (state.sysStock === "zero" && s.total > 0) return false;
+    if (state.sysCat !== "all" && MODEL_CAT[s.model] !== state.sysCat) return false;
+    return true;
+  });
+
+  const inStock = list.filter(x => x.item.total > 0).length;
+  document.getElementById("sysStats").innerHTML = `
+    <div><div class="stat-num">${list.length}</div><div class="stat-label">匹配型号</div></div>
+    <div><div class="stat-num" style="color:var(--green)">${inStock}</div><div class="stat-label">总部有库存</div></div>
+    <div><div class="stat-num" style="color:#999">${list.length - inStock}</div><div class="stat-label">零库存</div></div>
+  `;
+
+  const el = document.getElementById("sysList");
+  if (list.length === 0) {
+    el.innerHTML = `<div class="empty">没找到匹配型号<br>如果是量无字纸箱，试试只输 2~3 个厘米数字，如 <b>16 30 31</b></div>`;
+    return;
+  }
+
+  let html = "";
+  const show = list.slice(0, 120);
+  show.forEach(x => {
+    const s = x.item;
+    const isZero = s.total <= 0;
+    const physRecs = records.filter(r => r.model === s.model);
+    const physTot = physRecs.reduce((acc, r) => acc + (Number(r.qty) || 0), 0);
+    const memCab = locMemory[s.model] || (physRecs[0] ? physRecs[0].cabinet : "");
+    const matchTag = x.type === "exact"
+      ? `<span class="tag t-ok">完全匹配</span>`
+      : (x.type === "dim" ? `<span class="tag t-warn">📏 尺寸相似</span>` : "");
+
+    html += `<div class="erp-card${isZero ? " zero" : ""}">
+      <div class="item-top">
+        <div>
+          <div class="item-model">${esc(s.model)} ${matchTag}</div>
+          <div class="tag-row">
+            ${MODEL_CAT[s.model] ? `<span class="tag t-cat">${esc(MODEL_CAT[s.model])}</span>` : ""}
+            <span class="tag t-name">${esc(s.name)}</span>
+            ${s.code ? `<span class="tag t-gray">${esc(s.code)}</span>` : ""}
+          </div>
+        </div>
+        <div class="item-qty-wrap">
+          <div class="item-qty" style="color:${isZero ? '#999' : 'var(--blue)'}">${fmtNum(s.total)}<span class="unit"> ${esc(s.unit)}</span></div>
+          <div style="font-size:11px;color:var(--sub);margin-top:2px">系统账面</div>
+        </div>
+      </div>
+      <div style="font-size:12px;color:var(--sub);margin-top:7px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div>
+          ${physRecs.length > 0 ? `📍 实物库位：<b>${esc(physRecs.map(r => r.cabinet + "(" + fmtNum(r.qty) + ")").join("、"))}</b>` : (memCab ? `📍 记忆库位：${esc(memCab)}` : (isZero && s.allTotal > 0 ? `⚠️ 其他分仓有 ${fmtNum(s.allTotal)}` : "尚未录入实物库位"))}
+        </div>
+        <button class="loc-add-btn" data-quick-add="${esc(s.model)}">${physRecs.length > 0 ? "🧮 去盘点" : "+ 录入库位"}</button>
+      </div>
+    </div>`;
+  });
+  if (list.length > 120) html += `<div class="empty">还有 ${list.length - 120} 条，输入关键词缩小范围</div>`;
+  el.innerHTML = html;
+}
+
+// ==================== 渲染 TAB 3：对账 & 周期提醒 ====================
+function renderAudit() {
+  // 切换子页显隐
+  document.getElementById("subAuditDiff").classList.toggle("active", state.auditSub === "diff");
+  document.getElementById("subAuditCycle").classList.toggle("active", state.auditSub === "cycle");
+  document.getElementById("auditDiffView").style.display = state.auditSub === "diff" ? "block" : "none";
+  document.getElementById("auditCycleView").style.display = state.auditSub === "cycle" ? "block" : "none";
+
+  if (state.auditSub === "diff") renderAuditDiff();
+  else renderAuditCycle();
+}
+
+function renderAuditDiff() {
+  const term = document.getElementById("auditSearch").value.trim().toLowerCase();
+  const physAgg = {};
+  records.forEach(r => {
+    if (!physAgg[r.model]) physAgg[r.model] = { total: 0, name: r.name, unit: r.unit, cabs: [] };
+    physAgg[r.model].total += Number(r.qty) || 0;
+    if (r.cabinet && !physAgg[r.model].cabs.includes(r.cabinet)) physAgg[r.model].cabs.push(r.cabinet);
+  });
+
+  const rows = [];
+  let cntDiff = 0, cntMatch = 0, cntNoSys = 0, cntUncounted = 0;
+
+  Object.keys(physAgg).forEach(model => {
+    const p = physAgg[model];
+    const sys = SYS_MAP[model];
+    const sysQty = sys ? sys.total : 0;
+    const diff = Math.round((p.total - sysQty) * 100) / 100;
+    if (!sys) cntNoSys++;
+    else if (Math.abs(diff) < 0.05) cntMatch++;
+    else cntDiff++;
+    rows.push({ model, name: p.name || (sys ? sys.name : ""), unit: p.unit || (sys ? sys.unit : ""), cabs: p.cabs, physQty: p.total, sysQty, diff, hasSys: !!sys, uncounted: false });
+  });
+
+  SYSTEM_DATA.forEach(s => {
+    if (physAgg[s.model] || s.total <= 0) return;
+    cntUncounted++;
+    rows.push({ model: s.model, name: s.name, unit: s.unit, cabs: locMemory[s.model] ? [locMemory[s.model]] : [], physQty: 0, sysQty: s.total, diff: -s.total, hasSys: true, uncounted: true });
+  });
+
+  document.getElementById("auditStats").innerHTML = `
+    <div><div class="stat-num" style="color:var(--red)">${cntDiff}</div><div class="stat-label">待平账差异</div></div>
+    <div><div class="stat-num" style="color:var(--green)">${cntMatch}</div><div class="stat-label">一致</div></div>
+    <div><div class="stat-num" style="color:var(--orange)">${cntNoSys}</div><div class="stat-label">系统无</div></div>
+    <div><div class="stat-num" style="color:#80868b">${cntUncounted}</div><div class="stat-label">未录库位</div></div>
+  `;
+
+  let filtered = rows.filter(r => {
+    if (state.auditFilter === "uncounted") { if (!r.uncounted) return false; }
+    else {
+      if (r.uncounted) return false;
+      if (state.auditFilter === "diff" && (!r.hasSys || Math.abs(r.diff) < 0.05)) return false;
+      if (state.auditFilter === "match" && (!r.hasSys || Math.abs(r.diff) >= 0.05)) return false;
+      if (state.auditFilter === "nosys" && r.hasSys) return false;
+    }
+    if (term && !(r.model + " " + r.name + " " + r.cabs.join(" ")).toLowerCase().includes(term)) return false;
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    const ra = reconciledMap[a.model] ? 1 : 0, rb = reconciledMap[b.model] ? 1 : 0;
+    if (ra !== rb) return ra - rb;
+    return Math.abs(b.diff) - Math.abs(a.diff);
+  });
+
+  const el = document.getElementById("auditList");
+  if (filtered.length === 0) {
+    el.innerHTML = `<div class="empty">${state.auditFilter === "diff" ? "🎉 太棒了，目前没有账实差异！" : "没有匹配的记录"}</div>`;
+    return;
+  }
+
+  let html = "";
+  filtered.slice(0, 150).forEach(r => {
+    const done = !!reconciledMap[r.model];
+    let actionTxt = "✅ 一致", actionColor = "var(--green)";
+    if (r.uncounted) { actionTxt = "❗ 未录实物"; actionColor = "var(--orange)"; }
+    else if (!r.hasSys) { actionTxt = "⚠️ 系统无此项"; actionColor = "var(--orange)"; }
+    else if (r.diff < -0.05) { actionTxt = `📉 需出库 ${fmtNum(-r.diff)}`; actionColor = "var(--red)"; }
+    else if (r.diff > 0.05) { actionTxt = `📈 需入库 ${fmtNum(r.diff)}`; actionColor = "var(--green)"; }
+
+    html += `<div class="audit-card${done ? " reconciled" : ""}">
+      <div class="item-top">
+        <div>
+          <div class="item-model">${esc(r.model)}</div>
+          <div style="font-size:12px;color:var(--sub);margin-top:2px">${esc(r.name)}${r.cabs.length ? " · 📍" + esc(r.cabs.join("、")) : ""}</div>
+        </div>
+        ${!r.uncounted && r.hasSys && Math.abs(r.diff) >= 0.05
+          ? `<button class="btn ${done ? "btn-same" : "btn-ghost"}" data-reconcile="${esc(r.model)}">${done ? "✓ 已平账" : "标记已平账"}</button>`
+          : (r.uncounted ? `<button class="loc-add-btn" data-quick-add="${esc(r.model)}">+ 录入</button>` : "")}
+      </div>
+      <div class="audit-grid">
+        <div><span style="color:var(--sub)">系统:</span> <b>${r.hasSys ? fmtNum(r.sysQty) : "-"}</b> ${esc(r.unit)}</div>
+        <div><span style="color:var(--sub)">实物:</span> <b>${r.uncounted ? "未盘" : fmtNum(r.physQty)}</b> ${esc(r.unit)}</div>
+        <div style="text-align:right;font-weight:700;color:${actionColor}">${actionTxt}</div>
+      </div>
+    </div>`;
+  });
+  el.innerHTML = html;
+}
+
+function renderAuditCycle() {
+  document.getElementById("cycleRuleBanner").innerHTML =
+    `当前周期：<b>塑粉 ${cycleCfg.powder}天</b> · <b>胶套 ${cycleCfg.sleeve}天</b> · <b>其他/纸箱 ${cycleCfg.other}天</b>（在「数据」页可调）`;
+
+  const enriched = records.map(r => ({ r, st: getCycleStatus(r) }));
+  enriched.sort((a, b) => b.st.overdueBy - a.st.overdueBy);
+
+  const overdueList = enriched.filter(x => x.st.overdue);
+  const soonList = enriched.filter(x => !x.st.overdue && x.st.cycleDays - x.st.days <= 2);
+  const okList = enriched.filter(x => !x.st.overdue && x.st.cycleDays - x.st.days > 2);
+
+  document.getElementById("cycleStats").innerHTML = `
+    <div><div class="stat-num" style="color:var(--red)">${overdueList.length}</div><div class="stat-label">🔴 超期该查</div></div>
+    <div><div class="stat-num" style="color:var(--orange)">${soonList.length}</div><div class="stat-label">🟡 2天内到期</div></div>
+    <div><div class="stat-num" style="color:var(--green)">${okList.length}</div><div class="stat-label">🟢 周期内</div></div>
+  `;
+
+  const el = document.getElementById("cycleList");
+  if (enriched.length === 0) {
+    el.innerHTML = `<div class="empty">还没有任何盘点记录</div>`;
+    return;
+  }
+
+  let html = "";
+  enriched.forEach(({ r, st }) => {
+    const left = st.cycleDays - st.days;
+    const badge = st.overdue
+      ? `<span class="tag t-red">🔴 ${st.overdueBy === 0 ? "今天到期" : `已超期 ${st.overdueBy} 天`}</span>`
+      : (left <= 2 ? `<span class="tag t-warn">🟡 还剩 ${left} 天</span>` : `<span class="tag t-ok">🟢 ${st.days === 0 ? "今日已盘" : `还剩 ${left} 天`}</span>`);
+
+    html += `<div class="audit-card" style="${st.overdue ? 'border-left:3px solid var(--red);background:#fff8f7' : ''}">
+      <div class="item-top">
+        <div>
+          <div class="item-model">${esc(r.model)}</div>
+          <div class="tag-row">
+            ${badge}
+            <span class="tag t-cat">${esc(r.cabinet)}</span>
+            <span class="tag t-name">${esc(st.cycleLabel)} · 每${st.cycleDays}天</span>
+          </div>
+          <div style="font-size:12px;color:var(--sub);margin-top:4px">上次盘点：${esc(r.date || "未知")}（${fmtNum(r.qty)} ${esc(r.unit)}）</div>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-calc" data-act="calc" data-id="${r.id}">🧮 去盘点</button>
+        <button class="btn btn-same" data-act="same" data-id="${r.id}">✅ 数量没变</button>
+      </div>
+    </div>`;
+  });
+  el.innerHTML = html;
+}
+
+function updateBadges() {
+  const overdueCnt = records.filter(r => getCycleStatus(r).overdue).length;
+  const badge = document.getElementById("auditBadge");
+  if (overdueCnt > 0) {
+    badge.textContent = overdueCnt > 99 ? "99+" : overdueCnt;
+    badge.style.display = "inline-block";
+  } else {
+    badge.style.display = "none";
+  }
+}
+
+// ==================== 渲染 TAB 4：数据中心 ====================
+function renderDataPage() {
+  document.getElementById("cfgPowder").value = cycleCfg.powder;
+  document.getElementById("cfgSleeve").value = cycleCfg.sleeve;
+  document.getElementById("cfgOther").value = cycleCfg.other;
+
+  const sysTime = localStorage.getItem(LS_SYS_TIME) || "内置初始数据";
+  document.getElementById("sysUpdateStatus").textContent = `当前总部库存：${SYSTEM_DATA.length} 个型号（更新于：${sysTime}）`;
+
+  const cabCnt = new Set(records.map(r => r.cabinet)).size;
+  const inStockCnt = SYSTEM_DATA.filter(s => s.total > 0).length;
+  document.getElementById("dataOverview").innerHTML = `
+    <div>📦 盘点记录：<b>${records.length}</b> 条（涉及 <b>${cabCnt}</b> 个库位）</div>
+    <div>📋 系统型号：<b>${SYSTEM_DATA.length}</b> 个（总部有库存 <b>${inStockCnt}</b> 个）</div>
+    <div>📍 仓位记忆：<b>${Object.keys(locMemory).length}</b> 个型号 · 箱规记忆：<b>${Object.keys(packSizes).length}</b> 个型号</div>
+  `;
+}
+
+// ==================== 计算器弹窗逻辑 ====================
+let calcCtx = { recordId: null, fromForm: false, model: "", unit: "千克", boxSize: 20, prevQty: 0, sysQty: null, otherQty: 0 };
+
+function openCalcForRecord(id) {
+  const r = records.find(x => String(x.id) === String(id));
+  if (!r) return;
+  const sys = SYS_MAP[r.model];
+  const defaultSpec = packSizes[r.model] || r.packSize || 20;
+  calcCtx = {
+    recordId: r.id,
+    fromForm: false,
+    model: r.model,
+    unit: r.unit || (sys ? sys.unit : "千克"),
+    boxSize: Number(defaultSpec) || 20,
+    prevQty: Number(r.qty) || 0,
+    sysQty: sys ? sys.total : null,
+    otherQty: getModelTotalPhys(r.model, r.id)
+  };
+  document.getElementById("calcTitle").textContent = r.model;
+  document.getElementById("calcSub").textContent = `📍 ${r.cabinet}` + (r.name ? ` · ${r.name}` : "") + (sys ? ` · 系统账面 ${fmtNum(sys.total)} ${calcCtx.unit}` : " · 系统无此项");
+  document.getElementById("calcExprInput").value = "";
+  setupCalcSpecUI();
+  updateCalcLive();
+  document.getElementById("calcModal").classList.add("show");
+}
+
+function openCalcFromForm() {
+  const model = document.getElementById("fModel").value.trim();
+  const unit = document.getElementById("fUnit").value.trim() || "千克";
+  const sys = SYS_MAP[model];
+  const defaultSpec = (model && packSizes[model]) ? packSizes[model] : 20;
+  calcCtx = {
+    recordId: editingId,
+    fromForm: true,
+    model: model || "新物料",
+    unit: unit,
+    boxSize: Number(defaultSpec) || 20,
+    prevQty: parseFloat(document.getElementById("fQty").value) || 0,
+    sysQty: sys ? sys.total : null,
+    otherQty: model ? getModelTotalPhys(model, editingId) : 0
+  };
+  document.getElementById("calcTitle").textContent = calcCtx.model;
+  document.getElementById("calcSub").textContent = sys ? `系统账面 ${fmtNum(sys.total)} ${unit}` : "计算数量并回填表单";
+  document.getElementById("calcExprInput").value = "";
+  setupCalcSpecUI();
+  updateCalcLive();
+  document.getElementById("calcModal").classList.add("show");
+}
+
+function setupCalcSpecUI() {
+  const bs = calcCtx.boxSize;
+  document.getElementById("calcUnitText").textContent = calcCtx.unit + "/箱";
+  document.getElementById("calcTotalUnit").textContent = calcCtx.unit;
+  document.getElementById("keyPair").textContent = `对 (×${fmtNum(bs * 2)})`;
+  document.getElementById("keyBox").textContent = `箱 (×${fmtNum(bs)})`;
+
+  const savedBtn = document.getElementById("specSavedBtn");
+  if (bs !== 20 && bs !== 25) {
+    savedBtn.style.display = "inline-block";
+    savedBtn.textContent = fmtNum(bs);
+    savedBtn.setAttribute("data-spec", bs);
+  } else {
+    savedBtn.style.display = "none";
+  }
+
+  document.querySelectorAll(".spec-pill").forEach(btn => {
+    btn.classList.toggle("active", Number(btn.getAttribute("data-spec")) === bs);
+  });
+  document.getElementById("calcCustomSpec").value = (bs !== 20 && bs !== 25) ? bs : "";
+}
+
+function updateCalcLive() {
+  const expr = document.getElementById("calcExprInput").value;
+  const res = evalFormula(expr, calcCtx.boxSize);
+  const totalEl = document.getElementById("calcTotalNum");
+  const diffEl = document.getElementById("calcDiffLive");
+  const otherEl = document.getElementById("calcOtherNote");
+
+  if (!res.ok) {
+    totalEl.textContent = "算式有误";
+    diffEl.textContent = "";
+    diffEl.style.background = "transparent";
+    return;
+  }
+
+  totalEl.textContent = fmtNum(res.val);
+  if (calcCtx.otherQty > 0) {
+    otherEl.style.display = "block";
+    otherEl.textContent = `其他库位另有 ${fmtNum(calcCtx.otherQty)} ${calcCtx.unit}，合计 ${fmtNum(res.val + calcCtx.otherQty)} ${calcCtx.unit}`;
+  } else {
+    otherEl.style.display = "none";
+  }
+
+  if (calcCtx.sysQty === null) {
+    diffEl.textContent = "系统无账";
+    diffEl.style.background = "var(--orange-bg)";
+    diffEl.style.color = "var(--orange)";
+  } else {
+    const diff = Math.round((res.val + calcCtx.otherQty - calcCtx.sysQty) * 100) / 100;
+    if (Math.abs(diff) < 0.05) {
+      diffEl.textContent = "✅ 账实一致";
+      diffEl.style.background = "var(--green-bg)";
+      diffEl.style.color = "var(--green)";
+    } else if (diff < 0) {
+      diffEl.textContent = `📉 需出库 ${fmtNum(-diff)}`;
+      diffEl.style.background = "var(--red-bg)";
+      diffEl.style.color = "var(--red)";
+    } else {
+      diffEl.textContent = `📈 需入库 ${fmtNum(diff)}`;
+      diffEl.style.background = "var(--green-bg)";
+      diffEl.style.color = "var(--green)";
+    }
+  }
+}
+
+function pressCalcKey(k) {
+  const inp = document.getElementById("calcExprInput");
+  let v = inp.value;
+  if (k === "C") {
+    inp.value = "";
+  } else if (k === "BS") {
+    inp.value = v.slice(0, -1);
+  } else if (k === "对" || k === "箱") {
+    if (!v || /[+\-*]$/.test(v)) inp.value = v + "1" + k;
+    else if (/[对箱]$/.test(v)) inp.value = v + "+1" + k;
+    else inp.value = v + k;
+  } else if (k === "+" || k === "-" || k === "*") {
+    if (!v) return;
+    if (/[+\-*]$/.test(v)) inp.value = v.slice(0, -1) + k;
+    else inp.value = v + k;
+  } else if (/^[0-9.]$/.test(k)) {
+    // 关键细节：刚按完 “对” 或 “箱” 再按数字，自动帮你加个 “+”，比如 20对 + 13！
+    if (/[对箱]$/.test(v)) inp.value = v + "+" + k;
+    else inp.value = v + k;
+  }
+  updateCalcLive();
+}
+
+// ==================== 新增 / 编辑表单弹窗 ====================
+let editingId = null;
+let formFormula = "";
+let formPackSize = null;
+
+function openEditModal(opts = {}) {
+  editingId = opts.id || null;
+  formFormula = "";
+  formPackSize = null;
+  const preview = document.getElementById("fFormulaPreview");
+  preview.style.display = "none";
+  document.getElementById("fModelSuggest").classList.remove("show");
+  document.getElementById("fCabSuggest").classList.remove("show");
+  document.getElementById("fCabHint").style.display = "none";
+
+  if (editingId) {
+    const r = records.find(x => String(x.id) === String(editingId));
+    if (!r) return;
+    document.getElementById("editModalTitle").textContent = "✏️ 编辑盘点记录";
+    document.getElementById("fModel").value = r.model || "";
+    document.getElementById("fQty").value = r.qty;
+    document.getElementById("fUnit").value = r.unit || "千克";
+    document.getElementById("fCabinet").value = r.cabinet || "";
+    document.getElementById("fName").value = r.name || "";
+    document.getElementById("fNotes").value = r.notes || "";
+    formFormula = r.formula || "";
+    formPackSize = r.packSize || null;
+    if (formFormula) { preview.textContent = "算式: " + formFormula; preview.style.display = "block"; }
+  } else {
+    document.getElementById("editModalTitle").textContent = "+ 新增盘点记录";
+    document.getElementById("fModel").value = opts.model || "";
+    document.getElementById("fQty").value = "";
+    const sys = opts.model ? SYS_MAP[opts.model] : null;
+    document.getElementById("fUnit").value = sys ? (sys.unit || "千克") : "千克";
+    const memCab = opts.cabinet || (opts.model ? locMemory[opts.model] : "") || (state.area !== "all" ? state.area.replace(/区$/, "") + " " : "");
+    document.getElementById("fCabinet").value = memCab;
+    document.getElementById("fName").value = sys ? (sys.name || "") : "";
+    document.getElementById("fNotes").value = "";
+    if (opts.model && locMemory[opts.model] && !opts.cabinet) {
+      const h = document.getElementById("fCabHint");
+      h.textContent = "✅ 已自动回填记忆库位";
+      h.style.display = "block";
+    }
+  }
+  document.getElementById("editModal").classList.add("show");
+}
+
+function getAllKnownCabinets() {
+  const set = new Set();
+  records.forEach(r => r.cabinet && set.add(r.cabinet));
+  Object.values(locMemory).forEach(c => c && set.add(c));
+  return Array.from(set).sort(sortCabinets);
+}
+
+// ==================== ERP 数据解析（支持千位逗号、UTF-8/GBK） ====================
+function parseCSVLine(line, delim) {
+  if (delim !== ",") return line.split(delim).map(s => s.trim());
+  const res = []; let cur = "", inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQ) {
+      if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else inQ = false; }
+      else cur += ch;
+    } else {
+      if (ch === '"') inQ = true;
+      else if (ch === ",") { res.push(cur.trim()); cur = ""; }
+      else cur += ch;
+    }
+  }
+  res.push(cur.trim());
+  return res;
+}
+
+function parseERPText(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) return { error: "至少需要标题行和一行数据" };
+  const delim = lines[0].includes("\t") ? "\t" : ",";
+  const headers = parseCSVLine(lines[0], delim);
+  const col = {};
+  headers.forEach((h, i) => {
+    const hl = h.toLowerCase().replace(/\s/g, "");
+    if (h.includes("物料编码") || hl === "code") col.code = i;
+    else if (h.includes("物料名称") || hl === "name") col.name = i;
+    else if (h.includes("规格型号") || h.includes("型号") || hl === "model") col.model = i;
+    else if (h.includes("仓库名称") || h.includes("仓库") || hl === "warehouse") col.warehouse = i;
+    else if (h.includes("仓位") || hl === "location") col.location = i;
+    else if (h.includes("库存主单位") || h.includes("单位") || hl === "unit") col.unit = i;
+    else if (h.includes("库存量") || hl === "qty") col.qty = i;
+  });
+  if (col.model === undefined) return { error: "找不到「规格型号」列，请检查第一行标题是否完整" };
+
+  const HQ = "金昌总部辅料仓";
+  const map = {};
+  for (let i = 1; i < lines.length; i++) {
+    const cells = parseCSVLine(lines[i], delim);
+    const model = (cells[col.model] || "").trim();
+    if (!model) continue;
+    const wh = col.warehouse !== undefined ? (cells[col.warehouse] || "").trim() : HQ;
+    const qty = col.qty !== undefined ? (parseFloat((cells[col.qty] || "0").replace(/,/g, "")) || 0) : 0;
+    const name = col.name !== undefined ? (cells[col.name] || "").trim() : "";
+    const code = col.code !== undefined ? (cells[col.code] || "").trim() : "";
+    const location = col.location !== undefined ? (cells[col.location] || "").trim() : "";
+    const unit = col.unit !== undefined ? (cells[col.unit] || "").trim() : "";
+
+    if (!map[model]) map[model] = { model, name, names: [], codes: [], code, unit, total: 0, allTotal: 0, records: [], allWarehouses: [] };
+    const md = map[model];
+    if (name && !md.names.includes(name)) md.names.push(name);
+    if (code && !md.codes.includes(code)) md.codes.push(code);
+    if (!md.name && name) md.name = name;
+    if (!md.code && code) md.code = code;
+    if (!md.unit && unit) md.unit = unit;
+    md.allTotal += qty;
+    if (wh && !md.allWarehouses.includes(wh)) md.allWarehouses.push(wh);
+    if (!col.warehouse || wh === HQ) {
+      md.total += qty;
+      md.records.push({ code, name, model, warehouse: wh, location, unit, qty });
+    }
+  }
+  const data = Object.values(map).map(m => {
+    if (m.names.length > 1) m.name = m.names.join(" / ");
+    return m;
+  }).sort((a, b) => a.model.localeCompare(b.model));
+  return { data };
+}
+
+function applySysUpdate(newData) {
+  SYSTEM_DATA = normalizeSysArray(newData);
+  rebuildSysIndex();
+  // 同步更新现有记录的 inSystem 状态
+  records.forEach(r => { r.inSystem = !!SYS_MAP[r.model]; });
+  saveRecords();
+  try { localStorage.setItem(LS_SYS_DATA, JSON.stringify(SYSTEM_DATA)); } catch(e) {}
+  idbPut("sys_data", SYSTEM_DATA);
+  const now = new Date();
+  const ts = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")} ${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`;
+  try { localStorage.setItem(LS_SYS_TIME, ts); } catch(e) {}
+  refreshAll();
+  toast(`系统库存已更新（${SYSTEM_DATA.length} 个型号）`);
+}
+
+// ==================== 全局刷新与事件绑定 ====================
+function refreshAll() {
+  updateBadges();
+  const active = document.querySelector(".page.active");
+  if (!active) return;
+  if (active.id === "page-count") renderCount();
+  else if (active.id === "page-search") renderSearch();
+  else if (active.id === "page-audit") renderAudit();
+  else if (active.id === "page-data") renderDataPage();
+}
+
+// 底部 Tab 切换
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    const pid = tab.getAttribute("data-page");
+    document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === pid));
+    document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t === tab));
+    document.getElementById("fabAdd").style.display = (pid === "page-data") ? "none" : "block";
+    refreshAll();
+    window.scrollTo(0, 0);
+  });
+});
+
+// Tab 1 筛选与操作
+document.getElementById("countSearch").addEventListener("input", renderCount);
+document.getElementById("areaBar").addEventListener("click", e => {
+  const c = e.target.closest("[data-area]");
+  if (!c) return;
+  state.area = c.getAttribute("data-area");
+  state.shelf = "all";
+  renderCount();
+});
+document.getElementById("shelfGrid").addEventListener("click", e => {
+  const b = e.target.closest("[data-shelf]");
+  if (!b) return;
+  state.shelf = b.getAttribute("data-shelf");
+  renderCount();
+});
+document.getElementById("quickFilterBar").addEventListener("click", e => {
+  const c = e.target.closest("[data-qf]");
+  if (!c) return;
+  state.qf = c.getAttribute("data-qf");
+  document.querySelectorAll("#quickFilterBar .chip").forEach(el => el.classList.toggle("active", el === c));
+  renderCount();
+});
+
+function handleRecordAction(e) {
+  const toggle = e.target.closest("[data-toggle-cab]");
+  if (toggle) {
+    const cab = toggle.getAttribute("data-toggle-cab");
+    state.collapsed[cab] = !state.collapsed[cab];
+    renderCount();
+    return;
+  }
+  const addAt = e.target.closest("[data-add-at]");
+  if (addAt) {
+    openEditModal({ cabinet: addAt.getAttribute("data-add-at") });
+    return;
+  }
+  const btn = e.target.closest("[data-act]");
+  if (!btn) return;
+  const act = btn.getAttribute("data-act");
+  const id = btn.getAttribute("data-id");
+  const r = records.find(x => String(x.id) === String(id));
+  if (!r) return;
+
+  if (act === "calc") {
+    openCalcForRecord(id);
+  } else if (act === "same") {
+    r.date = todayStr();
+    saveRecords();
+    refreshAll();
+    toast(`已确认无变动：${r.model} (${fmtNum(r.qty)}${r.unit})`);
+  } else if (act === "edit") {
+    openEditModal({ id });
+  } else if (act === "del") {
+    if (!confirm(`确定删除「${r.model}」这条记录？`)) return;
+    records = records.filter(x => String(x.id) !== String(id));
+    saveRecords();
+    refreshAll();
+    toast("已删除");
+  }
+}
+document.getElementById("countList").addEventListener("click", handleRecordAction);
+document.getElementById("cycleList").addEventListener("click", handleRecordAction);
+
+// Tab 2 查货事件
+document.getElementById("sysSearch").addEventListener("input", renderSearch);
+document.getElementById("sysStockFilter").addEventListener("click", e => {
+  const c = e.target.closest("[data-sf]");
+  if (!c) return;
+  state.sysStock = c.getAttribute("data-sf");
+  document.querySelectorAll("#sysStockFilter .chip").forEach(el => el.classList.toggle("active", el === c));
+  renderSearch();
+});
+document.getElementById("sysCatFilter").addEventListener("click", e => {
+  const c = e.target.closest("[data-scat]");
+  if (!c) return;
+  state.sysCat = c.getAttribute("data-scat");
+  renderSearch();
+});
+
+function handleQuickAdd(e) {
+  const btn = e.target.closest("[data-quick-add]");
+  if (!btn) return;
+  const model = btn.getAttribute("data-quick-add");
+  const existing = records.find(r => r.model === model);
+  if (existing) openCalcForRecord(existing.id);
+  else openEditModal({ model });
+}
+document.getElementById("sysList").addEventListener("click", handleQuickAdd);
+
+// Tab 3 对账与周期事件
+document.querySelectorAll(".subtab").forEach(st => {
+  st.addEventListener("click", () => {
+    state.auditSub = st.getAttribute("data-sub");
+    renderAudit();
+  });
+});
+document.getElementById("auditSearch").addEventListener("input", renderAuditDiff);
+document.getElementById("auditFilterBar").addEventListener("click", e => {
+  const c = e.target.closest("[data-af]");
+  if (!c) return;
+  state.auditFilter = c.getAttribute("data-af");
+  document.querySelectorAll("#auditFilterBar .chip").forEach(el => el.classList.toggle("active", el === c));
+  renderAuditDiff();
+});
+document.getElementById("auditList").addEventListener("click", e => {
+  const recBtn = e.target.closest("[data-reconcile]");
+  if (recBtn) {
+    const m = recBtn.getAttribute("data-reconcile");
+    if (reconciledMap[m]) delete reconciledMap[m];
+    else reconciledMap[m] = true;
+    saveReconciledToday();
+    renderAuditDiff();
+    return;
+  }
+  handleQuickAdd(e);
+});
+
+// 计算器弹窗事件
+document.getElementById("calcClose").addEventListener("click", () => document.getElementById("calcModal").classList.remove("show"));
+document.getElementById("calcModal").addEventListener("click", e => { if (e.target.id === "calcModal") e.target.classList.remove("show"); });
+document.getElementById("calcExprInput").addEventListener("input", updateCalcLive);
+document.querySelectorAll(".spec-pill").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const sp = Number(btn.getAttribute("data-spec"));
+    if (sp > 0) { calcCtx.boxSize = sp; setupCalcSpecUI(); updateCalcLive(); }
+  });
+});
+document.getElementById("calcCustomSpec").addEventListener("input", function() {
+  const sp = parseFloat(this.value);
+  if (sp > 0) {
+    calcCtx.boxSize = sp;
+    document.querySelectorAll(".spec-pill").forEach(b => b.classList.remove("active"));
+    document.getElementById("keyPair").textContent = `对 (×${fmtNum(sp * 2)})`;
+    document.getElementById("keyBox").textContent = `箱 (×${fmtNum(sp)})`;
+    updateCalcLive();
+  }
+});
+document.querySelectorAll("#calcModal .ckey[data-k]").forEach(btn => {
+  btn.addEventListener("click", () => pressCalcKey(btn.getAttribute("data-k")));
+});
+document.getElementById("keyUsePrev").addEventListener("click", () => {
+  document.getElementById("calcExprInput").value = fmtNum(calcCtx.prevQty);
+  updateCalcLive();
+});
+document.getElementById("keyUseSys").addEventListener("click", () => {
+  if (calcCtx.sysQty === null) { toast("系统里没有这个型号的库存"); return; }
+  const target = Math.max(0, Math.round((calcCtx.sysQty - calcCtx.otherQty) * 100) / 100);
+  document.getElementById("calcExprInput").value = fmtNum(target);
+  updateCalcLive();
+});
+document.getElementById("calcSaveBtn").addEventListener("click", () => {
+  const expr = document.getElementById("calcExprInput").value.trim();
+  const res = evalFormula(expr, calcCtx.boxSize);
+  if (!res.ok) { alert("算式格式不对，请检查后再保存"); return; }
+
+  // 记住该型号的箱规（只要不是空名）
+  if (calcCtx.model && calcCtx.model !== "新物料") {
+    packSizes[calcCtx.model] = calcCtx.boxSize;
+    savePackSizes();
+  }
+
+  if (calcCtx.fromForm) {
+    document.getElementById("fQty").value = res.val;
+    formFormula = /[对箱+\-*/]/.test(expr) ? expr : "";
+    formPackSize = calcCtx.boxSize;
+    const prev = document.getElementById("fFormulaPreview");
+    if (formFormula) { prev.textContent = "算式: " + formFormula; prev.style.display = "block"; }
+    else prev.style.display = "none";
+    document.getElementById("calcModal").classList.remove("show");
+    return;
+  }
+
+  const r = records.find(x => String(x.id) === String(calcCtx.recordId));
+  if (!r) return;
+  r.qty = res.val;
+  r.formula = /[对箱+\-*/]/.test(expr) ? expr : "";
+  r.packSize = calcCtx.boxSize;
+  r.date = todayStr();
+  saveRecords();
+  document.getElementById("calcModal").classList.remove("show");
+  refreshAll();
+  toast(`已保存：${r.model} = ${fmtNum(r.qty)} ${r.unit}`);
+});
+
+// 新增/编辑弹窗事件
+document.getElementById("fabAdd").addEventListener("click", () => openEditModal());
+document.getElementById("editClose").addEventListener("click", () => document.getElementById("editModal").classList.remove("show"));
+document.getElementById("editModal").addEventListener("click", e => { if (e.target.id === "editModal") e.target.classList.remove("show"); });
+document.getElementById("btnOpenCalcFromForm").addEventListener("click", openCalcFromForm);
+document.getElementById("fQty").addEventListener("input", () => {
+  formFormula = "";
+  document.getElementById("fFormulaPreview").style.display = "none";
+});
+
+// 表单：型号智能联想
+const fModel = document.getElementById("fModel");
+const fModelSuggest = document.getElementById("fModelSuggest");
+fModel.addEventListener("input", () => {
+  const val = fModel.value.trim();
+  if (val.length < 2) { fModelSuggest.classList.remove("show"); return; }
+  const matches = searchSystemModels(val, 12);
+  if (matches.length === 0) { fModelSuggest.classList.remove("show"); return; }
+  fModelSuggest.innerHTML = matches.map(m => {
+    const s = m.item;
+    const tag = m.type === "exact" ? `<span class="tag t-ok">匹配</span>` : (m.type === "dim" ? `<span class="tag t-warn">尺寸相似</span>` : "");
+    return `<div class="suggest-item" data-pick-model="${esc(s.model)}">
+      <div style="display:flex;justify-content:space-between"><b>${esc(s.model)} ${tag}</b><span style="font-size:12px;color:${s.total > 0 ? 'var(--green)' : '#999'}">${fmtNum(s.total)} ${esc(s.unit)}</span></div>
+      <div style="font-size:11px;color:var(--sub);margin-top:2px">${esc(s.name)}${s.code ? " | " + esc(s.code) : ""}</div>
+    </div>`;
+  }).join("");
+  fModelSuggest.classList.add("show");
+});
+fModelSuggest.addEventListener("click", e => {
+  const it = e.target.closest("[data-pick-model]");
+  if (!it) return;
+  const model = it.getAttribute("data-pick-model");
+  const sys = SYS_MAP[model];
+  fModel.value = model;
+  if (sys) {
+    document.getElementById("fName").value = sys.name || "";
+    document.getElementById("fUnit").value = sys.unit || "千克";
+  }
+  if (locMemory[model] && !document.getElementById("fCabinet").value.trim()) {
+    document.getElementById("fCabinet").value = locMemory[model];
+    const h = document.getElementById("fCabHint");
+    h.textContent = "✅ 已回填记忆库位：" + locMemory[model];
+    h.style.display = "block";
+  }
+  fModelSuggest.classList.remove("show");
+});
+
+// 表单：库位联想
+const fCab = document.getElementById("fCabinet");
+const fCabSuggest = document.getElementById("fCabSuggest");
+fCab.addEventListener("input", () => {
+  document.getElementById("fCabHint").style.display = "none";
+  const q = fCab.value.trim().toLowerCase();
+  if (!q) { fCabSuggest.classList.remove("show"); return; }
+  const cabs = getAllKnownCabinets().filter(c => c.toLowerCase().includes(q)).slice(0, 10);
+  if (cabs.length === 0) { fCabSuggest.classList.remove("show"); return; }
+  fCabSuggest.innerHTML = cabs.map(c => `<div class="suggest-item" data-pick-cab="${esc(c)}">📍 ${esc(c)}</div>`).join("");
+  fCabSuggest.classList.add("show");
+});
+fCabSuggest.addEventListener("click", e => {
+  const it = e.target.closest("[data-pick-cab]");
+  if (!it) return;
+  fCab.value = it.getAttribute("data-pick-cab");
+  fCabSuggest.classList.remove("show");
+});
+
+document.getElementById("fSaveBtn").addEventListener("click", () => {
+  const model = fModel.value.trim();
+  const qty = parseFloat(document.getElementById("fQty").value);
+  const unit = document.getElementById("fUnit").value.trim() || "千克";
+  const cabinet = fCab.value.trim();
+  const name = document.getElementById("fName").value.trim();
+  const notes = document.getElementById("fNotes").value.trim();
+
+  if (!model) { alert("请输入规格型号"); return; }
+  if (!cabinet) { alert("请输入库位/柜号"); return; }
+  if (isNaN(qty)) { alert("请输入数量（也可以点右边 🧮 用计算器算）"); return; }
+
+  const inSystem = !!SYS_MAP[model];
+  if (editingId) {
+    const r = records.find(x => String(x.id) === String(editingId));
+    if (r) {
+      r.model = model; r.qty = qty; r.unit = unit; r.cabinet = cabinet;
+      r.name = name; r.notes = notes; r.inSystem = inSystem;
+      r.formula = formFormula; r.packSize = formPackSize || r.packSize || null;
+      r.date = todayStr();
+    }
+  } else {
+    records.push({
+      id: Date.now(), model, qty, unit, cabinet, name, notes, inSystem,
+      formula: formFormula, packSize: formPackSize, date: todayStr()
+    });
+  }
+  locMemory[model] = cabinet;
+  saveLocMemory();
+  saveRecords();
+  document.getElementById("editModal").classList.remove("show");
+  refreshAll();
+  toast(editingId ? "已保存修改" : `已添加：${model} (${fmtNum(qty)}${unit})`);
+});
+
+// ==================== 数据中心事件 ====================
+document.getElementById("btnSaveCycle").addEventListener("click", () => {
+  const p = parseInt(document.getElementById("cfgPowder").value) || 7;
+  const s = parseInt(document.getElementById("cfgSleeve").value) || 15;
+  const o = parseInt(document.getElementById("cfgOther").value) || 30;
+  cycleCfg = { powder: Math.max(1, p), sleeve: Math.max(1, s), other: Math.max(1, o) };
+  try { localStorage.setItem(LS_CYCLE, JSON.stringify(cycleCfg)); } catch(e) {}
+  updateBadges();
+  toast(`已保存提醒周期：塑粉${cycleCfg.powder}天 / 胶套${cycleCfg.sleeve}天 / 其他${cycleCfg.other}天`);
+});
+
+document.getElementById("btnSysPaste").addEventListener("click", () => {
+  const txt = document.getElementById("sysPasteArea").value.trim();
+  if (!txt) { alert("请先从 Excel 复制并粘贴数据"); return; }
+  const res = parseERPText(txt);
+  if (res.error) { alert(res.error); return; }
+  const inStock = res.data.filter(d => d.total > 0).length;
+  if (confirm(`解析成功：共 ${res.data.length} 个型号，总部有库存 ${inStock} 个。\n确认更新系统库存？`)) {
+    applySysUpdate(res.data);
+    document.getElementById("sysPasteArea").value = "";
+  }
+});
+
+document.getElementById("btnSysCSV").addEventListener("click", () => document.getElementById("sysCSVFile").click());
+document.getElementById("sysCSVFile").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const buf = ev.target.result;
+    let text = new TextDecoder("utf-8").decode(buf);
+    if (text.includes("\uFFFD")) {
+      try { text = new TextDecoder("gb18030").decode(buf); } catch(err) {}
+    }
+    const res = parseERPText(text);
+    if (res.error) { alert(res.error); return; }
+    const inStock = res.data.filter(d => d.total > 0).length;
+    if (confirm(`解析成功：共 ${res.data.length} 个型号，总部有库存 ${inStock} 个。\n确认更新系统库存？`)) {
+      applySysUpdate(res.data);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+  e.target.value = "";
+});
+
+document.getElementById("btnSysRestore").addEventListener("click", () => {
+  if (!confirm("恢复为内置初始系统数据？")) return;
+  localStorage.removeItem(LS_SYS_DATA);
+  localStorage.removeItem(LS_SYS_TIME);
+  idbPut("sys_data", null);
+  SYSTEM_DATA = normalizeSysArray(ORIGINAL_SYSTEM_DATA);
+  rebuildSysIndex();
+  refreshAll();
+  toast("已恢复初始数据");
+});
+
+document.getElementById("btnExportCSV").addEventListener("click", () => {
+  if (records.length === 0) { alert("暂无盘点记录"); return; }
+  let csv = "\uFEFF库位,规格型号,物料名称,实物数量,算式记录,单位,系统库存,差额(实-系),盘点日期,备注\n";
+  records.slice().sort((a, b) => sortCabinets(a.cabinet, b.cabinet)).forEach(r => {
+    const sys = SYS_MAP[r.model];
+    const sysQty = sys ? sys.total : "";
+    const diff = sys ? fmtNum((Number(r.qty) || 0) - sys.total) : "";
+    csv += [r.cabinet, r.model, r.name, r.qty, r.formula || "", r.unit, sysQty, diff, r.date, r.notes]
+      .map(v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`).join(",") + "\n";
+  });
+  downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `实物盘点_${todayStr()}.csv`);
+  toast(`已导出 ${records.length} 条记录`);
+});
+
+document.getElementById("btnExportJSON").addEventListener("click", () => {
+  const payload = { records, locMemory, packSizes, cycleCfg, exportDate: new Date().toISOString() };
+  downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }), `盘点备份_${todayStr()}.json`);
+  toast("备份已下载");
+});
+
+document.getElementById("btnImportJSON").addEventListener("click", () => document.getElementById("importFile").click());
+document.getElementById("importFile").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      if (!Array.isArray(data.records)) throw new Error("文件里没有 records 数据");
+      if (!confirm(`确认导入 ${data.records.length} 条记录？\n（将覆盖当前 ${records.length} 条记录）`)) return;
+      records = data.records;
+      if (data.locMemory) { Object.assign(locMemory, data.locMemory); saveLocMemory(); }
+      if (data.packSizes) { Object.assign(packSizes, data.packSizes); savePackSizes(); }
+      if (data.cycleCfg) { Object.assign(cycleCfg, data.cycleCfg); try { localStorage.setItem(LS_CYCLE, JSON.stringify(cycleCfg)); } catch(err) {} }
+      saveRecords();
+      refreshAll();
+      toast(`已导入 ${records.length} 条记录`);
+    } catch(err) {
+      alert("导入失败：" + err.message);
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = "";
+});
+
+document.getElementById("btnClearRecords").addEventListener("click", () => {
+  if (records.length === 0) { alert("本来就是空的"); return; }
+  if (confirm(`确定清空全部 ${records.length} 条盘点记录？（仓位记忆和箱规记忆会保留）`)) {
+    records = [];
+    saveRecords();
+    refreshAll();
+    toast("已清空盘点记录");
+  }
+});
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// 启动渲染
+refreshAll();
+</script>
+</body>
+</html>
